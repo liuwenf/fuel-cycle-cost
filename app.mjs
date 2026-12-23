@@ -2,7 +2,7 @@ import {fields,preset,calculate,validate,sensitivity} from './model.mjs';
 const $=id=>document.getElementById(id), fmt=(v,d=2)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 let p=preset(), scenario='Base', result, series=[], saved=[];
 const mobile=matchMedia('(max-width:740px)');
-try {const stored=JSON.parse(localStorage.getItem('fuel-scenarios-v1')||'[]'); saved=Array.isArray(stored)?stored.filter(x=>x&&typeof x.name==='string'&&x.inputs&&!validate(x.inputs).length):[];} catch{}
+try {const stored=JSON.parse(localStorage.getItem('fuel-scenarios-v1')||'[]'); saved=Array.isArray(stored)?stored.map(x=>x&&x.inputs?{...x,inputs:{fuelEnrichment:4.5,procurementMode:0,...x.inputs}}:x).filter(x=>x&&typeof x.name==='string'&&x.inputs&&!validate(x.inputs).length):[];} catch{}
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groups=['Front-end','Reactor','Back-end','Procurement','Finance'];
 for(const group of groups){
@@ -11,16 +11,18 @@ for(const group of groups){
  for(const [key,label,unit,,,,min,max,step,g] of fields.filter(f=>f[9]===group)){
   const div=document.createElement('div');div.className='field';
   div.innerHTML='<label for="f-'+key+'">'+label+' <span class="unit">('+unit+')</span></label>';
-  const input=document.createElement(key==='physical'?'select':'input');input.id='f-'+key;
+  const input=document.createElement(['physical','procurementMode'].includes(key)?'select':'input');input.id='f-'+key;
   if(key==='physical'){input.innerHTML='<option value="1">Include</option><option value="0">Exclude</option>'}
+  else if(key==='procurementMode'){input.innerHTML='<option value="1">Enrichment-dependent estimate</option><option value="0">Fixed supplier quantities</option>'}
   else {input.type='number';input.inputMode='decimal';input.min=min;input.max=max;input.step='any';}
   input.value=p[key];div.append(input);
-  if(['uranium','burnup','efficiency','rate'].includes(key)){
-   const ranges={uranium:[0,250],burnup:[20,110],efficiency:[20,60],rate:[0,15]};
+  if(['uranium','burnup','efficiency','rate','fuelEnrichment'].includes(key)){
+   const ranges={uranium:[0,250],burnup:[20,110],efficiency:[20,60],rate:[0,15],fuelEnrichment:[3.5,5]};
    const slider=document.createElement('input');slider.type='range';slider.id='s-'+key;slider.min=ranges[key][0];slider.max=ranges[key][1];slider.step=step;slider.value=p[key];slider.setAttribute('aria-label',label+' slider');div.append(slider);
    slider.addEventListener('input',()=>{input.value=slider.value;change(key,Number(slider.value));});
   }
   input.addEventListener('input',()=>{const v=input.value===''?NaN:Number(input.value);change(key,v);if($('s-'+key)&&Number.isFinite(v))$('s-'+key).value=v;});
+  if(key==='procurementMode'){const note=document.createElement('p');note.id='procurement-note';note.className='muted';div.append(note);}
   detail.append(div);
  }
  $('fields').append(detail);
@@ -30,6 +32,7 @@ function apply(name,inputs){p={...inputs};scenario=name;for(const [k] of fields)
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>apply(b.dataset.preset,preset(b.dataset.preset)));
 $('reset').onclick=()=>apply('Base',preset());
 function render(){
+ $('procurement-note').textContent=p.procurementMode===1?'Changes procurement costs relative to the assumed 4.5% reference; 3.5–5.0% commercial LEU only. Enter reference quantities in Procurement.':'The enrichment value is recorded only; supplier quantities are held fixed.';
  $('case-label').textContent=scenario+' case';
  document.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(scenario===b.dataset.preset)));
  const errors=validate(p);$('errors').textContent=errors.join(' ');
@@ -43,7 +46,7 @@ function render(){
  const max=Math.max(1,...costs.map(x=>x[1]));
  $('bars').innerHTML=costs.map(([n,v])=>'<div class="bar"><span>'+n+'</span><div class="bar-track"><i style="width:'+100*v/max+'%"></i></div><span>'+fmt(v)+'</span></div>').join('');
  $('cash').innerHTML=result.rows.map(x=>'<tr><td>'+x.name+'</td><td>'+fmt(x.year,1)+'</td><td>'+fmt(x.cash)+'</td><td>'+fmt(x.pv)+'</td></tr>').join('');
- $('details').textContent='Net generation: '+fmt(result.energy)+' MWh-e/kgHM · Discounted generation: '+fmt(result.pvEnergy)+' MWh-e/kgHM · Pre-load carrying charge: $'+fmt(result.carrying)+'/kgHM (included in front-end PV).';
+ $('details').textContent='Net generation: '+fmt(result.energy)+' MWh-e/kgHM · Discounted generation: '+fmt(result.pvEnergy)+' MWh-e/kgHM · Pre-load carrying charge: $'+fmt(result.carrying)+'/kgHM (included in front-end PV). Fuel enrichment: '+fmt(p.fuelEnrichment,2)+' wt.% U-235 · '+(p.procurementMode===1?'Enrichment-dependent estimate':'Fixed supplier quantities')+'.';
  $('sensitivity-table').innerHTML=series.map(x=>'<tr><td>'+x.burnup+'</td><td>'+fmt(x.total)+'</td><td>'+fmt(x.undiscounted)+'</td></tr>').join('');
  draw();renderComparison();
 }
@@ -61,12 +64,12 @@ function draw(){
 function persist(){try{localStorage.setItem('fuel-scenarios-v1',JSON.stringify(saved));$('storage-status').textContent='Saved locally.';}catch{$('storage-status').textContent='Browser storage unavailable; scenarios remain in this session only.';}}
 function renderComparison(){
  const cases=[...['Low','Base','High'].map(name=>({name,inputs:preset(name)})),...saved];
- $('comparison').innerHTML=cases.map((s,i)=>{const r=calculate(s.inputs);return '<tr><td>'+escape(s.name)+'</td><td>'+fmt(r.front)+'</td><td>'+fmt(r.back)+'</td><td>'+fmt(r.total)+'</td><td><button data-load="'+i+'">Load</button>'+(i>=3?'<button data-remove="'+(i-3)+'" aria-label="Remove '+escape(s.name)+'">Remove</button>':'')+'</td></tr>';}).join('');
+ $('comparison').innerHTML=cases.map((s,i)=>{const r=calculate(s.inputs);return '<tr><td>'+escape(s.name)+'</td><td>'+fmt(s.inputs.fuelEnrichment,2)+'</td><td>'+fmt(r.front)+'</td><td>'+fmt(r.back)+'</td><td>'+fmt(r.total)+'</td><td><button data-load="'+i+'">Load</button>'+(i>=3?'<button data-remove="'+(i-3)+'" aria-label="Remove '+escape(s.name)+'">Remove</button>':'')+'</td></tr>';}).join('');
  $('comparison').querySelectorAll('[data-load]').forEach(b=>b.onclick=()=>{const s=cases[Number(b.dataset.load)];apply(s.name,s.inputs);selectTab('results');});
  $('comparison').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{saved.splice(Number(b.dataset.remove),1);persist();renderComparison();});
 }
 $('save').onclick=()=>{if(!result)return;const name=prompt('Scenario name','Case '+(saved.length+1));if(!name?.trim())return;saved.push({name:name.trim().slice(0,60),inputs:{...p}});persist();renderComparison();};
-$('export').onclick=()=>{if(!result)return;const rows=[['Parameter','Value','Unit'],...fields.map(([k,label,unit])=>[label,p[k],unit]),['Levelized cost',result.total,'$/MWh-e'],['Front-end',result.front,'$/MWh-e'],['Back-end',result.back,'$/MWh-e'],['Carrying charge',result.carrying,'$/kgHM'],[],['Component','Payment year','Cash $/kgHM','PV $/kgHM'],...result.rows.map(x=>[x.name,x.year,x.cash,x.pv])];const csv=rows.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='fuel-cycle-cost.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('export').onclick=()=>{if(!result)return;const rows=[['Parameter','Value','Unit'],...fields.map(([k,label,unit])=>[label,p[k],unit]),['Procurement cost method',p.procurementMode===1?'Enrichment-dependent estimate':'Fixed supplier quantities',''],['Levelized cost',result.total,'$/MWh-e'],['Front-end',result.front,'$/MWh-e'],['Back-end',result.back,'$/MWh-e'],['Carrying charge',result.carrying,'$/kgHM'],[],['Component','Payment year','Cash $/kgHM','PV $/kgHM'],...result.rows.map(x=>[x.name,x.year,x.cash,x.pv])];const csv=rows.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='fuel-cycle-cost.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 let tab='calculator';function selectTab(t){tab=t;document.querySelectorAll('.page').forEach(s=>s.classList.toggle('active',!mobile.matches||s.id===t));document.querySelectorAll('[data-tab]').forEach(b=>b.dataset.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(mobile.matches)window.scrollTo(0,0);requestAnimationFrame(draw);}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
 mobile.addEventListener('change',()=>selectTab(tab));new ResizeObserver(draw).observe($('chart'));

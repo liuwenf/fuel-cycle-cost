@@ -11,3 +11,11 @@ test('zero discount rate',()=>{const c=calculate({...preset(),rate:0});close(c.t
 test('fee and physical disposal switches',()=>{const p={...preset(),physical:0};const c=calculate(p);close(c.rows.find(x=>x.name==='Disposal').pv,0);close(calculate({...p,fee:1}).total,c.total+1);});
 test('invalid input rejected',()=>{assert.throws(()=>calculate({...preset(),burnup:0}));assert.throws(()=>calculate({...preset(),storageDelay:99}));assert.throws(()=>calculate({...preset(),uranium:NaN}));assert.ok(validate({...preset(),physical:0.5}).length);});
 test('presets and component reconciliation',()=>{for(const name of ['Low','Base','High']){const c=calculate(preset(name));close(c.total,c.front+c.back+c.fee);close(c.rows.reduce((sum,x)=>sum+x.pv,0),c.frontPV+c.backPV);}});
+test('fuel enrichment scales estimated procurement cost while preserving the reference',()=>{
+ const p=preset(), low=calculate({...p,fuelEnrichment:3.5}), high=calculate({...p,fuelEnrichment:5}), base=calculate(p);
+ assert.ok(low.total<base.total && base.total<high.total);
+ close(low.back,base.back);close(high.back,base.back);
+ close(calculate({...p,procurementMode:0,fuelEnrichment:5}).total,base.total);
+ close(calculate({...p,procurementMode:0,fuelEnrichment:3.5}).total,base.total);
+ assert.throws(()=>calculate({...p,fuelEnrichment:5.1}));
+});

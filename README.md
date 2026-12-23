@@ -15,7 +15,7 @@ No build step, dependencies or backend service are required. GitHub Pages: Setti
 - `app.mjs`: responsive dashboard, inputs, cost breakdown, discounted cash flow, burnup sensitivity, scenario storage and CSV export.
 - `tests/model.test.mjs`: reference workbook benchmark and edge-case tests.
 - Excel is the technical reference, not executed at runtime. The base cost matches 12.765923024304797 USD/MWh-e. The benchmark workbook itself is not published.
-- Percent inputs are displayed as percentages; model converts to fractions. Procurement quantities are direct commercial inputs, not an enrichment calculation. The reference-only tails assay (0.25%) and fixed lb/kg conversion are documented rather than editable.
+- Percent inputs are displayed as percentages; model converts to fractions. Fuel enrichment is an editable commercial screening input (3.5–5.0 wt.% U-235). By default, procurement costs scale using relative linear interpolation of WNA published LEU benchmark examples, normalized to an assumed 4.5% reference so the workbook baseline is unchanged. The fixed supplier-quantity mode ignores enrichment for cost purposes. The reference tails assay (0.25%) and fixed lb/kg conversion are documented rather than editable. No prediction of attainable burnup is made.
 - The sensitivity curve varies only discharge burnup; it is not a design feasibility model. The pre-load carrying charge is included in front-end PV, not an added unit cost.
 - Market data are dated assumptions, not live prices. Avoid double-counting the waste fee and physical disposal.
 - Saved scenarios are stored on-device in browser local storage; clearing browser data removes them.
@@ -25,3 +25,5 @@ No build step, dependencies or backend service are required. GitHub Pages: Setti
 2. Mobile-first dashboard — initial implementation; verify on physical devices.
 3. Comparison and export — local scenarios and CSV implemented; add PDF reporting and import.
 4. Maintenance — add automated CI, versioned source updates, accessibility checks and broader verification.
+
+Enrichment benchmark sources: [WNA enrichment](https://world-nuclear.org/information-library/Nuclear-Fuel-Cycle/Conversion-Enrichment-and-Fabrication/Uranium-Enrichment) and [WNA glossary](https://world-nuclear.org/Information-Library/Facts-and-Figures/Nuclear-Glossary).

@@ -19,3 +19,13 @@ test('fuel enrichment scales estimated procurement cost while preserving the ref
  close(calculate({...p,procurementMode:0,fuelEnrichment:3.5}).total,base.total);
  assert.throws(()=>calculate({...p,fuelEnrichment:5.1}));
 });
+test('extended enrichment range matches Excel supplier-quote mode',()=>{
+ const p=preset(), baseline=calculate(p);
+ for(const fuelEnrichment of [5.1,7.5,10]){
+  assert.throws(()=>calculate({...p,fuelEnrichment}),/supplier-quoted/i);
+  close(calculate({...p,fuelEnrichment,procurementMode:0}).total,baseline.total);
+ }
+ assert.throws(()=>calculate({...p,fuelEnrichment:10.1,procurementMode:0}));
+ assert.throws(()=>calculate({...p,fuelEnrichment:3.4,procurementMode:0}));
+ assert.ok(calculate({...p,fuelEnrichment:10,procurementMode:0,enrichment:p.enrichment+10}).total>baseline.total);
+});

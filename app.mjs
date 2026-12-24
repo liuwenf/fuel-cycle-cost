@@ -1,4 +1,4 @@
-import {fields,preset,calculate,validate,sensitivity} from './model.mjs';
+import {fields,preset,calculate,validate,sensitivity} from './model.mjs?v=0.3.0';
 const $=id=>document.getElementById(id), fmt=(v,d=2)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 let p=preset(), scenario='Base', result, series=[], saved=[];
 const mobile=matchMedia('(max-width:740px)');
@@ -13,11 +13,11 @@ for(const group of groups){
   div.innerHTML='<label for="f-'+key+'">'+label+' <span class="unit">('+unit+')</span></label>';
   const input=document.createElement(['physical','procurementMode'].includes(key)?'select':'input');input.id='f-'+key;
   if(key==='physical'){input.innerHTML='<option value="1">Include</option><option value="0">Exclude</option>'}
-  else if(key==='procurementMode'){input.innerHTML='<option value="1">Enrichment-dependent estimate</option><option value="0">Fixed supplier quantities</option>'}
+  else if(key==='procurementMode'){input.innerHTML='<option value="1">Commercial benchmark (3.5–5%)</option><option value="0">Supplier-quoted costs</option>'}
   else {input.type='number';input.inputMode='decimal';input.min=min;input.max=max;input.step='any';}
   input.value=p[key];div.append(input);
   if(['uranium','burnup','efficiency','rate','fuelEnrichment'].includes(key)){
-   const ranges={uranium:[0,250],burnup:[20,110],efficiency:[20,60],rate:[0,15],fuelEnrichment:[3.5,5]};
+   const ranges={uranium:[0,250],burnup:[20,110],efficiency:[20,60],rate:[0,15],fuelEnrichment:[3.5,10]};
    const slider=document.createElement('input');slider.type='range';slider.id='s-'+key;slider.min=ranges[key][0];slider.max=ranges[key][1];slider.step=step;slider.value=p[key];slider.setAttribute('aria-label',label+' slider');div.append(slider);
    slider.addEventListener('input',()=>{input.value=slider.value;change(key,Number(slider.value));});
   }
@@ -32,7 +32,7 @@ function apply(name,inputs){p={...inputs};scenario=name;for(const [k] of fields)
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>apply(b.dataset.preset,preset(b.dataset.preset)));
 $('reset').onclick=()=>apply('Base',preset());
 function render(){
- $('procurement-note').textContent=p.procurementMode===1?'Changes procurement costs relative to the assumed 4.5% reference; 3.5–5.0% commercial LEU only. Enter reference quantities in Procurement.':'The enrichment value is recorded only; supplier quantities are held fixed.';
+ $('procurement-note').textContent=p.procurementMode===1?(p.fuelEnrichment>5?'Above 5%, switch to Supplier-quoted costs. No benchmark extrapolation is available.':'Changes procurement costs relative to the 4.5% reference (3.5–5.0% only). Enter reference quantities in Procurement.'):'Enter commercial prices and supplier quantities for the selected enrichment under Front-end and Procurement. Changing assay alone does not change cost.';
  $('case-label').textContent=scenario+' case';
  document.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(scenario===b.dataset.preset)));
  const errors=validate(p);$('errors').textContent=errors.join(' ');
@@ -40,13 +40,13 @@ function render(){
  if(errors.length){result=null;series=[];$('total').textContent='—';$('quick-total').textContent='—';$('cents').textContent='Check input values';for(const id of ['stats','bars','cash','details','sensitivity-table'])$(id).innerHTML='';$('warning').textContent='Calculation paused: correct the highlighted input assumptions.';draw();return;}
  result=calculate(p);series=sensitivity(p);
  $('total').textContent=fmt(result.total);$('quick-total').textContent=fmt(result.total)+' $/MWh-e';$('cents').textContent=fmt(result.cents,3)+' cents/kWh-e · '+fmt(result.undiscounted)+' $/MWh-e undiscounted';
- $('warning').textContent=p.physical&&p.fee>0?'Check for double counting: both physical disposal and a waste fee are included.':'';
+ $('warning').textContent=[p.fuelEnrichment>5?'Supplier-quoted cost basis: verify that entered commercial procurement inputs apply to the selected enrichment. No automatic enrichment cost scaling above 5%.':'',p.physical&&p.fee>0?'Check for double counting: both physical disposal and a waste fee are included.':''].filter(Boolean).join(' ');
  $('stats').innerHTML=[['Front-end',result.front,'$/MWh-e'],['Back-end',result.back,'$/MWh-e'],['Carrying charge',result.carrying,'$/kgHM · included']].map(([n,v,u])=>'<div class="stat"><small>'+n+'</small><strong>'+fmt(v)+'</strong><small>'+u+'</small></div>').join('');
  const costs=[...result.rows.map(x=>[x.name,x.pv/result.pvEnergy]),['Waste fee',result.fee]];
  const max=Math.max(1,...costs.map(x=>x[1]));
  $('bars').innerHTML=costs.map(([n,v])=>'<div class="bar"><span>'+n+'</span><div class="bar-track"><i style="width:'+100*v/max+'%"></i></div><span>'+fmt(v)+'</span></div>').join('');
  $('cash').innerHTML=result.rows.map(x=>'<tr><td>'+x.name+'</td><td>'+fmt(x.year,1)+'</td><td>'+fmt(x.cash)+'</td><td>'+fmt(x.pv)+'</td></tr>').join('');
- $('details').textContent='Net generation: '+fmt(result.energy)+' MWh-e/kgHM · Discounted generation: '+fmt(result.pvEnergy)+' MWh-e/kgHM · Pre-load carrying charge: $'+fmt(result.carrying)+'/kgHM (included in front-end PV). Fuel enrichment: '+fmt(p.fuelEnrichment,2)+' wt.% U-235 · '+(p.procurementMode===1?'Enrichment-dependent estimate':'Fixed supplier quantities')+'.';
+ $('details').textContent='Net generation: '+fmt(result.energy)+' MWh-e/kgHM · Discounted generation: '+fmt(result.pvEnergy)+' MWh-e/kgHM · Pre-load carrying charge: $'+fmt(result.carrying)+'/kgHM (included in front-end PV). Fuel enrichment: '+fmt(p.fuelEnrichment,2)+' wt.% U-235 · '+(p.procurementMode===1?'Commercial benchmark':'Supplier-quoted costs')+'.';
  $('sensitivity-table').innerHTML=series.map(x=>'<tr><td>'+x.burnup+'</td><td>'+fmt(x.total)+'</td><td>'+fmt(x.undiscounted)+'</td></tr>').join('');
  draw();renderComparison();
 }
@@ -69,7 +69,7 @@ function renderComparison(){
  $('comparison').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{saved.splice(Number(b.dataset.remove),1);persist();renderComparison();});
 }
 $('save').onclick=()=>{if(!result)return;const name=prompt('Scenario name','Case '+(saved.length+1));if(!name?.trim())return;saved.push({name:name.trim().slice(0,60),inputs:{...p}});persist();renderComparison();};
-$('export').onclick=()=>{if(!result)return;const rows=[['Parameter','Value','Unit'],...fields.map(([k,label,unit])=>[label,p[k],unit]),['Procurement cost method',p.procurementMode===1?'Enrichment-dependent estimate':'Fixed supplier quantities',''],['Levelized cost',result.total,'$/MWh-e'],['Front-end',result.front,'$/MWh-e'],['Back-end',result.back,'$/MWh-e'],['Carrying charge',result.carrying,'$/kgHM'],[],['Component','Payment year','Cash $/kgHM','PV $/kgHM'],...result.rows.map(x=>[x.name,x.year,x.cash,x.pv])];const csv=rows.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='fuel-cycle-cost.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('export').onclick=()=>{if(!result)return;const rows=[['Parameter','Value','Unit'],...fields.map(([k,label,unit])=>[label,p[k],unit]),['Procurement cost method',p.procurementMode===1?'Commercial benchmark':'Supplier-quoted costs',''],['Levelized cost',result.total,'$/MWh-e'],['Front-end',result.front,'$/MWh-e'],['Back-end',result.back,'$/MWh-e'],['Carrying charge',result.carrying,'$/kgHM'],[],['Component','Payment year','Cash $/kgHM','PV $/kgHM'],...result.rows.map(x=>[x.name,x.year,x.cash,x.pv])];const csv=rows.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='fuel-cycle-cost.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 let tab='calculator';function selectTab(t){tab=t;document.querySelectorAll('.page').forEach(s=>s.classList.toggle('active',!mobile.matches||s.id===t));document.querySelectorAll('[data-tab]').forEach(b=>b.dataset.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(mobile.matches)window.scrollTo(0,0);requestAnimationFrame(draw);}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
 mobile.addEventListener('change',()=>selectTab(tab));new ResizeObserver(draw).observe($('chart'));

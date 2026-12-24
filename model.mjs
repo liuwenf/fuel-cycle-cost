@@ -4,7 +4,7 @@ export const fields = [
  ['conversion','Conversion price','$/kg natural U',40,55,75,0,1000,1,'Front-end'],
  ['enrichment','Enrichment service price','$/SWU',150,200,250,0,2000,1,'Front-end'],
  ['fabrication','Fabrication price','$/kgHM',250,300,500,0,10000,5,'Front-end'],
- ['fuelEnrichment','Fuel enrichment (U-235)','wt.%',4.5,4.5,4.5,3.5,5,0.1,'Reactor'],
+ ['fuelEnrichment','Fuel enrichment (U-235)','wt.%',4.5,4.5,4.5,3.5,10,0.1,'Reactor'],
  ['procurementMode','Procurement cost method','mode',1,1,1,0,1,1,'Reactor'],
  ['burnup','Discharge burnup','GWd/tHM',50,50,50,1,200,1,'Reactor'],
  ['efficiency','Net thermal efficiency','%',33,33,33,1,100,0.1,'Reactor'],
@@ -39,6 +39,7 @@ export function validate(p) {
  for(const [key,label,,,,,min,max] of fields)
   if(!Number.isFinite(p[key])||p[key]<min||p[key]>max) errors.push(label+' must be between '+min+' and '+max+'.');
  if(p.procurementMode!==0&&p.procurementMode!==1) errors.push('Select a procurement cost method.');
+ if(p.procurementMode===1&&p.fuelEnrichment>5) errors.push('Above 5% enrichment, select Supplier-quoted costs and enter assay-specific commercial procurement inputs. The benchmark is limited to 3.5–5.0%.');
  if(p.physical!==0&&p.physical!==1) errors.push('Physical disposal must be on or off.');
  if(p.storageDelay>p.packagingDelay||p.packagingDelay>p.disposalDelay) errors.push('Storage, packaging and disposal payments must be in chronological order.');
  return errors;
@@ -48,6 +49,7 @@ export function validate(p) {
 // The quantities in the workbook are retained at the assumed 4.5% reference.
 export function procurementFactors(p) {
  if(p.procurementMode===0) return {feed:1,service:1};
+ if(!Number.isFinite(p.fuelEnrichment)||p.fuelEnrichment<3.5||p.fuelEnrichment>5) throw Error('Commercial benchmark is limited to 3.5–5.0% enrichment.');
  const interpolate=(lo,hi,x)=>lo+(hi-lo)*(x-3.5)/1.5;
  return {
   feed:interpolate(7.8,10.4,p.fuelEnrichment)/interpolate(7.8,10.4,4.5),

@@ -1,4 +1,4 @@
-import {fields,preset,calculate,validate,sensitivity} from './model.mjs?v=0.4.0';
+import {fields,preset,calculate,validate,sensitivity} from './model.mjs?v=0.4.1';
 const $=id=>document.getElementById(id), fmt=(v,d=2)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 let p=preset(), scenario='Base', result, series=[], saved=[];
 const mobile=matchMedia('(max-width:740px)');
@@ -13,7 +13,7 @@ for(const group of groups){
   div.innerHTML='<label for="f-'+key+'">'+label+' <span class="unit">('+unit+')</span></label>';
   const input=document.createElement(['physical','procurementMode'].includes(key)?'select':'input');input.id='f-'+key;
   if(key==='physical'){input.innerHTML='<option value="1">Include</option><option value="0">Exclude</option>'}
-  else if(key==='procurementMode'){input.innerHTML='<option value="1">Benchmark + illustrative premium</option><option value="0">Supplier-quoted costs</option>'}
+  else if(key==='procurementMode'){input.innerHTML='<option value="1">Automatic estimate (3.5–10%)</option><option value="0">Supplier-quoted costs</option>'}
   else {input.type='number';input.inputMode='decimal';input.min=min;input.max=max;input.step='any';}
   input.value=p[key];div.append(input);
   if(['uranium','burnup','efficiency','rate','fuelEnrichment'].includes(key)){
@@ -33,7 +33,7 @@ function apply(name,inputs){p={...inputs};scenario=name;for(const [k] of fields)
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>apply(b.dataset.preset,preset(b.dataset.preset)));
 $('reset').onclick=()=>apply('Base',preset());
 function render(){
- $('procurement-note').textContent=p.procurementMode===1?(p.fuelEnrichment>5?'Above 5%, the 5% benchmark is held fixed and the editable illustrative procurement premium is added. No physical enrichment extrapolation.':'Changes procurement costs relative to the 4.5% reference (3.5–5.0% only). Enter reference quantities in Procurement.'):'Enter commercial prices and supplier quantities for the selected enrichment under Front-end and Procurement. Changing assay alone does not change cost.';
+ $('procurement-note').textContent=p.procurementMode===1?(p.fuelEnrichment>5?'Automatically calculates through 10% using the default illustrative premium. No additional input is required. The 5% benchmark is held fixed; the premium is adjustable.':'Changes procurement costs relative to the 4.5% reference (3.5–5.0% only). Enter reference quantities in Procurement.'):'Enter commercial prices and supplier quantities for the selected enrichment under Front-end and Procurement. Changing assay alone does not change cost.';
  $('case-label').textContent=scenario+' case';
  document.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(scenario===b.dataset.preset)));
  const errors=validate(p);$('errors').textContent=errors.join(' ');

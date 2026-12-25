@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate,preset,sensitivity,validate} from '../model.mjs';
@@ -36,4 +37,13 @@ test('extended enrichment range has an editable economic premium, not extrapolat
  assert.throws(()=>calculate({...p,fuelEnrichment:10.1,procurementMode:0}));
  assert.throws(()=>calculate({...p,fuelEnrichment:3.4,procurementMode:0}));
  assert.ok(calculate({...p,fuelEnrichment:10,procurementMode:0,enrichment:p.enrichment+10}).total>baseline.total);
+});
+
+test('published entrypoint and model have matching cache versions',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const app=readFileSync(new URL('../app.mjs',import.meta.url),'utf8');
+ const version=html.match(/Model v([\d.]+)/)?.[1];
+ assert.ok(version);
+ assert.equal(html.match(/app\.mjs\?v=([\d.]+)/)?.[1],version);
+ assert.equal(app.match(/model\.mjs\?v=([\d.]+)/)?.[1],version);
 });

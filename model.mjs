@@ -6,6 +6,7 @@ export const fields = [
  ['fabrication','Fabrication price','$/kgHM',250,300,500,0,10000,5,'Front-end'],
  ['fuelEnrichment','Fuel enrichment (U-235)','wt.%',4.5,4.5,4.5,3.5,10,0.1,'Reactor'],
  ['procurementMode','Procurement cost method','mode',1,1,1,0,1,1,'Reactor'],
+ ['highAssayPremium','Illustrative premium above 5%','% per percentage point',10,10,10,0,100,1,'Reactor'],
  ['burnup','Discharge burnup','GWd/tHM',50,50,50,1,200,1,'Reactor'],
  ['efficiency','Net thermal efficiency','%',33,33,33,1,100,0.1,'Reactor'],
  ['residence','Fuel residence time','years',4.5,4.5,4.5,0.01,100,0.1,'Reactor'],
@@ -39,7 +40,6 @@ export function validate(p) {
  for(const [key,label,,,,,min,max] of fields)
   if(!Number.isFinite(p[key])||p[key]<min||p[key]>max) errors.push(label+' must be between '+min+' and '+max+'.');
  if(p.procurementMode!==0&&p.procurementMode!==1) errors.push('Select a procurement cost method.');
- if(p.procurementMode===1&&p.fuelEnrichment>5) errors.push('Above 5% enrichment, select Supplier-quoted costs and enter assay-specific commercial procurement inputs. The benchmark is limited to 3.5–5.0%.');
  if(p.physical!==0&&p.physical!==1) errors.push('Physical disposal must be on or off.');
  if(p.storageDelay>p.packagingDelay||p.packagingDelay>p.disposalDelay) errors.push('Storage, packaging and disposal payments must be in chronological order.');
  return errors;
@@ -59,7 +59,9 @@ export function procurementFactors(p) {
 export function calculate(p) {
  const errors=validate(p); if(errors.length) throw Error(errors.join(' '));
  const r=p.rate/100, yf=1-p.fabricationLoss/100, yc=1-p.conversionLoss/100;
- const factors=procurementFactors(p);
+ // The published commercial benchmark ends at 5%. Beyond that point retain
+ // the benchmark cost basis and add only a user-assumed package-price premium.
+ const factors=procurementFactors({...p,fuelEnrichment:Math.min(p.fuelEnrichment,5)});
  const rows=[
  ['Uranium',p.ore*factors.feed/(yf*yc),p.uranium*2.20462262,-p.uraniumLead,'front'],
  ['Conversion',p.converted*factors.feed/yf,p.conversion,-p.conversionLead,'front'],
@@ -69,6 +71,10 @@ export function calculate(p) {
  ['Packaging',1,p.packaging*p.factor,p.residence+p.packagingDelay,'back'],
  ['Disposal',p.physical,p.disposal*p.factor,p.residence+p.disposalDelay,'back']
  ].map(([name,quantity,price,year,group])=>({name,quantity,price,year,group,cash:quantity*price,pv:quantity*price*Math.pow(1+r,-year)}));
+ const premiumApplies=p.procurementMode===1&&p.fuelEnrichment>5;
+ const premiumFraction=premiumApplies?(p.fuelEnrichment-5)*p.highAssayPremium/100:0;
+ const premiumCash=rows.filter(x=>x.group==='front').reduce((a,x)=>a+x.cash,0)*premiumFraction;
+ if(premiumApplies)rows.splice(4,0,{name:'Illustrative procurement premium',quantity:1,price:premiumCash,year:0,group:'front',cash:premiumCash,pv:premiumCash});
  const sum=(g,k)=>rows.filter(x=>x.group===g).reduce((a,x)=>a+x[k],0);
  const frontCash=sum('front','cash'),backCash=sum('back','cash'),frontPV=sum('front','pv'),backPV=sum('back','pv');
  const energy=24*p.burnup*p.efficiency/100;
@@ -76,7 +82,7 @@ export function calculate(p) {
  const factor=t===0?1:-Math.expm1(-t)/t;
  const pvEnergy=energy*factor;
  const front=frontPV/pvEnergy,back=backPV/pvEnergy,total=front+back+p.fee;
- return {rows,procurementFactors:factors,frontCash,backCash,frontPV,backPV,energy,pvEnergy,factor,carrying:frontPV-frontCash,front,back,total,fee:p.fee,undiscounted:(frontCash+backCash)/energy+p.fee, cents:total/10};
+ return {rows,procurementFactors:factors,premiumFraction,premiumCash,premiumApplies,frontCash,backCash,frontPV,backPV,energy,pvEnergy,factor,carrying:frontPV-frontCash,front,back,total,fee:p.fee,undiscounted:(frontCash+backCash)/energy+p.fee, cents:total/10};
 }
 export function sensitivity(p) {
  return Array.from({length:19},(_,i)=>{const burnup=20+5*i;return {burnup,...calculate({...p,burnup})};});

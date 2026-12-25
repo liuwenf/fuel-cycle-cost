@@ -17,14 +17,22 @@ test('fuel enrichment scales estimated procurement cost while preserving the ref
  close(low.back,base.back);close(high.back,base.back);
  close(calculate({...p,procurementMode:0,fuelEnrichment:5}).total,base.total);
  close(calculate({...p,procurementMode:0,fuelEnrichment:3.5}).total,base.total);
- assert.throws(()=>calculate({...p,fuelEnrichment:5.1}));
+ close(high.premiumCash,0);
 });
-test('extended enrichment range matches Excel supplier-quote mode',()=>{
+test('extended enrichment range has an editable economic premium, not extrapolated service requirements',()=>{
  const p=preset(), baseline=calculate(p);
+ const anchor=calculate({...p,fuelEnrichment:5});
  for(const fuelEnrichment of [5.1,7.5,10]){
-  assert.throws(()=>calculate({...p,fuelEnrichment}),/supplier-quoted/i);
+  const c=calculate({...p,fuelEnrichment});
+  close(c.premiumCash,anchor.frontCash*(fuelEnrichment-5)*p.highAssayPremium/100);
+  close(c.total,anchor.total+c.premiumCash/anchor.pvEnergy);
+  close(c.back,anchor.back);
+  close(c.rows.reduce((sum,x)=>sum+x.pv,0),c.frontPV+c.backPV);
+  close(calculate({...p,fuelEnrichment,highAssayPremium:0}).total,anchor.total);
   close(calculate({...p,fuelEnrichment,procurementMode:0}).total,baseline.total);
  }
+ assert.throws(()=>calculate({...p,fuelEnrichment:10.1}));
+ assert.throws(()=>calculate({...p,highAssayPremium:-1}));
  assert.throws(()=>calculate({...p,fuelEnrichment:10.1,procurementMode:0}));
  assert.throws(()=>calculate({...p,fuelEnrichment:3.4,procurementMode:0}));
  assert.ok(calculate({...p,fuelEnrichment:10,procurementMode:0,enrichment:p.enrichment+10}).total>baseline.total);
